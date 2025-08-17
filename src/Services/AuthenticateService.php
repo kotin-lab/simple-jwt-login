@@ -32,7 +32,8 @@ class AuthenticateService extends BaseService implements ServiceInterface
         $payload[AuthenticationSettings::JWT_PAYLOAD_PARAM_IAT] = time();
 
         foreach ($jwtSettings->getAuthenticationSettings()->getJwtPayloadParameters() as $parameter) {
-            if ($parameter === AuthenticationSettings::JWT_PAYLOAD_PARAM_IAT
+            if (
+                $parameter === AuthenticationSettings::JWT_PAYLOAD_PARAM_IAT
                 || $jwtSettings->getAuthenticationSettings()->isPayloadDataEnabled($parameter) === false
             ) {
                 continue;
@@ -60,7 +61,7 @@ class AuthenticateService extends BaseService implements ServiceInterface
                     break;
             }
         }
-        
+
         // Allow developers to create their own payload values inside of the returned JWT
         if ($jwtSettings->getHooksSettings()->isHookEnable(SimpleJWTLoginHooks::HOOK_GENERATE_PAYLOAD)) {
             $payload = $wordPressData->triggerFilter(SimpleJWTLoginHooks::HOOK_GENERATE_PAYLOAD, $payload, $user);
@@ -109,11 +110,25 @@ class AuthenticateService extends BaseService implements ServiceInterface
                 $user = $this->wordPressData->getUserByUserLogin(
                     $this->wordPressData->sanitizeTextField($this->request['username'])
                 );
+
+                $user = $this->wordPressData->triggerFilter(
+                    'simple_jwt_login_authenticate',
+                    $user,
+                    $this->request['username'],
+                    $this->request['password'],
+                );
                 break;
             case isset($this->request['email']):
                 // login by email
                 $user = $this->wordPressData->getUserDetailsByEmail(
                     $this->wordPressData->sanitizeTextField($this->request['email'])
+                );
+
+                $user = $this->wordPressData->triggerFilter(
+                    'simple_jwt_login_authenticate',
+                    $user,
+                    $this->request['email'],
+                    $this->request['password'],
                 );
                 break;
             case isset($this->request['login']):
@@ -123,6 +138,13 @@ class AuthenticateService extends BaseService implements ServiceInterface
                 if (!$user && strpos($loginParameter, '@') !== false) {
                     $user = $this->wordPressData->getUserDetailsByEmail($loginParameter);
                 }
+
+                $user = $this->wordPressData->triggerFilter(
+                    'simple_jwt_login_authenticate',
+                    $user,
+                    $this->request['login'],
+                    $this->request['password'],
+                );
                 break;
         }
 
@@ -242,7 +264,8 @@ class AuthenticateService extends BaseService implements ServiceInterface
      */
     protected function validateAuthenticationAuthKey($errrCode)
     {
-        if ($this->jwtSettings->getAuthenticationSettings()->isAuthKeyRequired()
+        if (
+            $this->jwtSettings->getAuthenticationSettings()->isAuthKeyRequired()
             && $this->validateAuthKey() === false
         ) {
             throw  new Exception(
